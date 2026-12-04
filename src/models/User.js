@@ -14,25 +14,38 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      // اگر کاربر با گوگل لاگین کند، ممکن است پسورد نداشته باشد
-      required: false, 
+      required: false,
     },
     phone: {
       type: String,
     },
     role: {
       type: String,
-      enum: ["USER", "ADMIN"], // فقط این دو نقش مجاز هستند
+      enum: ["USER", "ADMIN"],
       default: "USER",
     },
+    isBlocked: {
+      type: Boolean,
+      default: false,
+    },
+    wishlist: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Product",
+      },
+    ],
     addresses: [
       {
-        title: String, // مثلا: خانه، محل کار
+        title: String,
         city: String,
         postalCode: String,
         fullAddress: String,
       },
     ],
+    lastLogin: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );
