@@ -1,68 +1,75 @@
 import mongoose from "mongoose";
 
-// تعریف ساختار ویژگی‌های متغیر (داینامیک)
-const attributeSchema = new mongoose.Schema({
-  name: { 
-    type: String, 
-    required: true, 
-    trim: true 
-  }, // مثال: "رده سنی" یا "رنگ"
-  value: { 
-    type: String, 
-    required: true, 
-    trim: true 
-  }, // مثال: "بالای ۳ سال" یا "قرمز"
-});
-
 const productSchema = new mongoose.Schema(
   {
     title: {
       type: String,
-      required: [true, "نام محصول الزامی است"],
+      required: [true, "عنوان محصول الزامی است"],
       trim: true,
-      maxLength: [150, "نام محصول نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد"],
+    },
+    slug: {
+      type: String,
+      required: [true, "نامک (Slug) محصول الزامی است"],
+      unique: true,
+      lowercase: true,
+      trim: true,
     },
     description: {
       type: String,
-      required: [true, "توضیحات محصول الزامی است"],
+      default: "",
+      trim: true,
     },
     price: {
       type: Number,
       required: [true, "قیمت محصول الزامی است"],
       min: [0, "قیمت نمی‌تواند منفی باشد"],
     },
+    discountPrice: {
+      type: Number,
+      default: 0,
+      min: [0, "قیمت تخفیف نمی‌تواند منفی باشد"],
+    },
     stock: {
       type: Number,
-      required: [true, "موجودی انبار الزامی است"],
+      required: true,
       default: 0,
-      min: [0, "موجودی نمی‌تواند منفی باشد"],
+      min: [0, "موجودی انبار نمی‌تواند منفی باشد"],
     },
-    images: [
-      {
-        type: String, // اینجا آدرس URL عکس‌ها ذخیره می‌شود
-      },
-    ],
-    // دسته‌بندی محصول (ارتباط با مدل دسته‌بندی که بعداً می‌سازیم)
     category: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
+      required: [true, "انتخاب دسته‌بندی الزامی است"],
     },
-    // ویژگی‌های داینامیک محصول (مهم‌ترین بخش برای انعطاف‌پذیری)
-    attributes: [attributeSchema],
+    soldCount: {
+      type: Number,
+      default: 0,
+      min: [0, "تعداد فروش نمی‌تواند منفی باشد"],
+    },
+    images: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
+    specifications: [
+      {
+        key: { type: String, trim: true },
+        value: { type: String, trim: true },
+      },
+    ],
+    isFeatured: {
+      type: Boolean,
+      default: false,
+    },
     isActive: {
       type: Boolean,
-      default: true, // آیا محصول برای مشتریان قابل مشاهده است؟
+      default: true,
     },
   },
-  {
-    timestamps: true, // ایجاد خودکار فیلدهای createdAt و updatedAt
-  }
+  { timestamps: true }
 );
 
-/**
- * در Next.js چون در محیط توسعه با هر بار ذخیره کد فایل‌ها دوباره اجرا می‌شوند،
- * اگر مدل از قبل ساخته شده باشد آن را می‌گیریم، وگرنه یک مدل جدید می‌سازیم.
- */
-const Product = mongoose.models.Product || mongoose.model("Product", productSchema);
+const Product =
+  mongoose.models.Product || mongoose.model("Product", productSchema);
 
 export default Product;
