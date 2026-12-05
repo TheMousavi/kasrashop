@@ -1,432 +1,410 @@
 import Link from "next/link";
+import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
-import Category from "@/models/Category";
 import Product from "@/models/Product";
+import Category from "@/models/Category";
 import ProductCard from "@/components/ProductCard";
 
 export const dynamic = "force-dynamic";
 
-const ITEMS_PER_PAGE = 12;
-
-const SORT_OPTIONS = [
-  { key: "newest", label: "جدیدترین" },
-  { key: "bestselling", label: "پرفروش‌ترین" },
-  { key: "cheapest", label: "ارزان‌ترین" },
-  { key: "expensive", label: "گران‌ترین" },
-];
-
-function escapeRegex(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-// تولید شماره صفحات قابل نمایش (همراه با ... برای تعداد صفحات زیاد)
-function getVisiblePages(currentPage, totalPages) {
-  if (totalPages <= 7) {
-    return Array.from({ length: totalPages }, (_, i) => i + 1);
-  }
-
-  if (currentPage <= 3) {
-    return [1, 2, 3, 4, "...", totalPages];
-  }
-
-  if (currentPage >= totalPages - 2) {
-    return [1, "...", totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
-  }
-
-  return [
-    1,
-    "...",
-    currentPage - 1,
-    currentPage,
-    currentPage + 1,
-    "...",
-    totalPages,
-  ];
-}
-
-export async function generateMetadata({ searchParams }) {
-  const resolvedParams = await searchParams;
-  const categorySlug = resolvedParams?.category || "";
-  const searchQuery = resolvedParams?.q || "";
-
-  await connectToDatabase();
-
-  if (categorySlug) {
-    const category = await Category.findOne({ slug: categorySlug }).lean();
-    if (category) {
-      return {
-        title: `خرید محصولات دسته‌بندی ${category.name}`,
-        description:
-          category.description ||
-          `مشاهده لیست قیمت و خرید آنلاین انواع محصولات ${category.name} در فروشگاه KasraShop`,
-      };
-    }
-  }
-
-  if (searchQuery.trim()) {
-    return {
-      title: `نتایج جستجو برای «${searchQuery.trim()}»`,
-      description: `نتایج جستجوی محصولات مرتبط با ${searchQuery.trim()}`,
-    };
-  }
-
-  return {
-    title: "همه محصولات فروشگاه",
-    description: "مشاهده و مقایسه جدیدترین محصولات همراه با مشخصات فنی کامل",
-  };
-}
+export const metadata = {
+  title: "محصولات فروشگاه | بررسی و خرید آنلاین",
+  description:
+    "مشاهده، مقایسه و فیلتر محصولات فروشگاه بر اساس دسته‌بندی، قیمت و موجودی انبار",
+};
 
 export default async function ProductsArchivePage({ searchParams }) {
-  const resolvedParams = await searchParams;
-  const selectedCategorySlug = resolvedParams?.category || "";
-  const searchQuery = resolvedParams?.q || "";
-  const onlyAvailable = resolvedParams?.available === "true";
-  const currentSort = SORT_OPTIONS.some((s) => s.key === resolvedParams?.sort)
-    ? resolvedParams.sort
-    : "newest";
-
-  const requestedPage = parseInt(resolvedParams?.page || "1", 10);
-  const currentPage = Number.isNaN(requestedPage) || requestedPage < 1 ? 1 : requestedPage;
-
   await connectToDatabase();
 
-  const categories = await Category.find({ isActive: true })
+  const resolvedParams = (await searchParams) || {};
+  const searchParam =
+    typeof resolvedParams.search === "string"
+      ? resolvedParams.search.trim()
+      : "";
+  const categoryParam =
+    typeof resolvedParams.category === "string"
+      ? resolvedParams.category.trim()
+      : "";
+  const availableOnly = resolvedParams.available === "true";
+  const discountOnly = resolvedParams.discount === "true";
+  const minPriceParam =
+    typeof resolvedParams.minPrice === "string"
+      ? resolvedParams.minPrice.trim()
+      : "";
+  const maxPriceParam =
+    typeof resolvedParams.maxPrice === "string"
+      ? resolvedParams.maxPrice.trim()
+      : "";
+  const sortParam =
+    typeof resolvedParams.sort === "string" ? resolvedParams.sort : "newest";
+
+  // دریافت دسته‌بندی‌های فعال و تبدیل به آبجکت ساده
+  const rawCategories = await Category.find({ isActive: { $ne: false } })
     .sort({ name: 1 })
     .lean();
+  const categories = JSON.parse(JSON.stringify(rawCategories)).map((cat) => ({
+    ...cat,
+    _id: String(cat._id || ""),
+  }));
 
-  // ساخت شرط‌های فیلتر دیتابیس
-  const matchStage = { isActive: true };
+  // ساخت کوئری فیلتر محصولات
+  const query = { isActive: { $ne: false } };
 
-  if (selectedCategorySlug) {
-    const activeCat = categories.find((c) => c.slug === selectedCategorySlug);
-    if (activeCat) {
-      matchStage.category = activeCat._id;
+  if (searchParam) {
+    const escapedSearch = searchParam.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    query.$or = [
+      { title: { $regex: escapedSearch, $options: "i" } },
+      { description: { $regex: escapedSearch, $options: "i" } },
+    ];
+  }
+
+  let activeCategory = null;
+  if (categoryParam) {
+    activeCategory =
+      categories.find(
+        (c) => c.slug === categoryParam || c._id === categoryParam
+      ) || null;
+
+    if (activeCategory) {
+      query.category = activeCategory._id;
+    } else if (mongoose.Types.ObjectId.isValid(categoryParam)) {
+      query.category = categoryParam;
     }
   }
 
-  if (searchQuery.trim()) {
-    matchStage.title = {
-      $regex: escapeRegex(searchQuery.trim()),
-      $options: "i",
-    };
+  if (availableOnly) {
+    query.stock = { $gt: 0 };
   }
 
-  if (onlyAvailable) {
-    matchStage.stock = { $gt: 0 };
+  if (discountOnly) {
+    query.discountPrice = { $gt: 0 };
   }
 
-  // تعیین ترتیب مرتب‌سازی
-  let sortStage = { createdAt: -1 };
-  if (currentSort === "cheapest") {
-    sortStage = { effectivePrice: 1, createdAt: -1 };
-  } else if (currentSort === "expensive") {
-    sortStage = { effectivePrice: -1, createdAt: -1 };
-  } else if (currentSort === "bestselling") {
-    sortStage = { soldCount: -1, createdAt: -1 };
+  const minPriceNum = Number(minPriceParam);
+  const maxPriceNum = Number(maxPriceParam);
+  if (
+    (minPriceParam && !Number.isNaN(minPriceNum) && minPriceNum > 0) ||
+    (maxPriceParam && !Number.isNaN(maxPriceNum) && maxPriceNum > 0)
+  ) {
+    query.price = {};
+    if (minPriceParam && !Number.isNaN(minPriceNum) && minPriceNum > 0) {
+      query.price.$gte = minPriceNum;
+    }
+    if (maxPriceParam && !Number.isNaN(maxPriceNum) && maxPriceNum > 0) {
+      query.price.$lte = maxPriceNum;
+    }
   }
 
-  const skip = (currentPage - 1) * ITEMS_PER_PAGE;
+  // تنظیم مرتب‌سازی
+  let sortOption = { createdAt: -1 };
+  if (sortParam === "cheapest" || sortParam === "price_asc") {
+    sortOption = { price: 1 };
+  } else if (sortParam === "expensive" || sortParam === "price_desc") {
+    sortOption = { price: -1 };
+  } else if (sortParam === "discount") {
+    sortOption = { discountPrice: -1, createdAt: -1 };
+  }
 
-  // اجرای همزمان محاسبه قیمت نهایی (با احتساب تخفیف)، شمارش کل و صفحه‌بندی
-  const aggregationResult = await Product.aggregate([
-    { $match: matchStage },
-    {
-      $addFields: {
-        effectivePrice: {
-          $cond: {
-            if: {
-              $and: [
-                { $gt: ["$discountPrice", 0] },
-                { $lt: ["$discountPrice", "$price"] },
-              ],
-            },
-            then: "$discountPrice",
-            else: "$price",
-          },
-        },
-      },
-    },
-    { $sort: sortStage },
-    {
-      $facet: {
-        metadata: [{ $count: "totalCount" }],
-        data: [{ $skip: skip }, { $limit: ITEMS_PER_PAGE }],
-      },
-    },
-  ]);
+  // دریافت محصولات و تبدیل کامل به Plain Object برای جلوگیری از خطای Next.js 16
+  const rawProducts = await Product.find(query)
+    .populate("category")
+    .sort(sortOption)
+    .lean();
 
-  const totalCount = aggregationResult[0]?.metadata[0]?.totalCount || 0;
-  const totalPages = Math.max(1, Math.ceil(totalCount / ITEMS_PER_PAGE));
-  const rawProducts = aggregationResult[0]?.data || [];
+  const populatedProducts = JSON.parse(JSON.stringify(rawProducts)).map(
+    (product) => ({
+      ...product,
+      _id: String(product._id || ""),
+      category:
+        product.category && typeof product.category === "object"
+          ? {
+              ...product.category,
+              _id: String(product.category._id || ""),
+            }
+          : product.category
+          ? String(product.category)
+          : null,
+      specifications: Array.isArray(product.specifications)
+        ? product.specifications.map((spec) => ({
+            key: String(spec.key || ""),
+            value: String(spec.value || ""),
+            _id: spec._id ? String(spec._id) : "",
+          }))
+        : [],
+    })
+  );
 
-  const populatedProducts = await Product.populate(rawProducts, {
-    path: "category",
-    select: "name slug",
-  });
-
-  // تابع کمکی برای ساخت لینک‌ها با حفظ تمام فیلترهای فعلی
+  // تابع کمکی برای ساخت لینک فیلترها و مرتب‌سازی
   const buildFilterUrl = (overrides = {}) => {
     const params = new URLSearchParams();
+    const merged = {
+      search: searchParam,
+      category: categoryParam,
+      available: availableOnly ? "true" : "",
+      discount: discountOnly ? "true" : "",
+      minPrice: minPriceParam,
+      maxPrice: maxPriceParam,
+      sort: sortParam !== "newest" ? sortParam : "",
+      ...overrides,
+    };
 
-    const nextCategory =
-      overrides.category !== undefined ? overrides.category : selectedCategorySlug;
-    const nextSearch =
-      overrides.q !== undefined ? overrides.q : searchQuery.trim();
-    const nextAvailable =
-      overrides.available !== undefined ? overrides.available : onlyAvailable;
-    const nextSort =
-      overrides.sort !== undefined ? overrides.sort : currentSort;
-    const nextPage = overrides.page !== undefined ? overrides.page : 1;
+    Object.entries(merged).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && String(val).trim() !== "") {
+        params.set(key, String(val));
+      }
+    });
 
-    if (nextCategory) params.set("category", nextCategory);
-    if (nextSearch) params.set("q", nextSearch);
-    if (nextAvailable) params.set("available", "true");
-    if (nextSort && nextSort !== "newest") params.set("sort", nextSort);
-    if (nextPage > 1) params.set("page", String(nextPage));
-
-    const queryString = params.toString();
-    return queryString ? `/products?${queryString}` : "/products";
+    const qs = params.toString();
+    return qs ? `/products?${qs}` : "/products";
   };
 
-  const visiblePages = getVisiblePages(currentPage, totalPages);
+  const hasActiveFilters = Boolean(
+    searchParam ||
+      categoryParam ||
+      availableOnly ||
+      discountOnly ||
+      minPriceParam ||
+      maxPriceParam
+  );
 
   return (
     <div dir="rtl" className="w-full space-y-6 text-start">
-      {/* هدر صفحه محصولات */}
-      <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      {/* سربرگ صفحه محصولات */}
+      <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-gray-100 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-4 transition-colors">
         <div>
-          <h1 className="text-xl font-bold text-gray-800">محصولات فروشگاه</h1>
-          <p className="text-sm text-gray-500 mt-1">
-            جستجو، فیلتر و مقایسه میان کالاهای موجود در KasraShop
-          </p>
+          <div className="flex items-center gap-2 text-xs text-gray-400 dark:text-slate-400 mb-1.5">
+            <Link
+              href="/"
+              className="hover:text-blue-600 dark:hover:text-blue-400"
+            >
+              صفحه اصلی
+            </Link>
+            <span>/</span>
+            <Link
+              href="/products"
+              className="hover:text-blue-600 dark:hover:text-blue-400"
+            >
+              محصولات
+            </Link>
+            {activeCategory && (
+              <>
+                <span>/</span>
+                <span className="text-gray-700 dark:text-slate-200 font-bold">
+                  {activeCategory.name}
+                </span>
+              </>
+            )}
+          </div>
+
+          <h1 className="text-xl sm:text-2xl font-extrabold text-gray-800 dark:text-white">
+            {activeCategory
+              ? `محصولات دسته‌بندی «${activeCategory.name}»`
+              : searchParam
+              ? `نتایج جستجو برای «${searchParam}»`
+              : "همه محصولات فروشگاه"}
+          </h1>
         </div>
-        <span className="text-xs font-medium px-3.5 py-1.5 rounded-full bg-blue-50 text-blue-700">
-          مجموع: {totalCount.toLocaleString("fa-IR")} محصول
+
+        <span className="text-xs font-bold px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300">
+          {populatedProducts.length.toLocaleString("fa-IR")} کالا
         </span>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ستون راست (۳ ستون): فیلترها */}
-        <aside className="lg:col-span-3 bg-white p-5 rounded-2xl border border-gray-100 shadow-sm space-y-6">
-          {/* فرم جستجو */}
-          <form action="/products" method="GET" className="space-y-3">
-            {selectedCategorySlug && (
-              <input type="hidden" name="category" value={selectedCategorySlug} />
-            )}
-            {onlyAvailable && <input type="hidden" name="available" value="true" />}
-            {currentSort !== "newest" && (
-              <input type="hidden" name="sort" value={currentSort} />
-            )}
-
-            <label className="block text-sm font-bold text-gray-800">
-              جستجو در محصولات
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                name="q"
-                defaultValue={searchQuery}
-                placeholder="نام کالا..."
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <button
-                type="submit"
-                className="px-3.5 py-2 bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 transition cursor-pointer shrink-0"
-              >
-                بگرد
-              </button>
-            </div>
-          </form>
-
-          {/* فیلتر دسته‌بندی‌ها */}
-          <div className="space-y-2 border-t border-gray-100 pt-4">
-            <h2 className="text-sm font-bold text-gray-800 mb-2">دسته‌بندی‌ها</h2>
-            <ul className="space-y-1.5 text-sm">
-              <li>
-                <Link
-                  href={buildFilterUrl({ category: "", page: 1 })}
-                  className={`block px-3 py-2 rounded-lg transition ${
-                    !selectedCategorySlug
-                      ? "bg-blue-50 text-blue-600 font-semibold"
-                      : "text-gray-600 hover:bg-gray-50"
-                  }`}
-                >
-                  همه دسته‌بندی‌ها
-                </Link>
-              </li>
-              {categories.map((cat) => (
-                <li key={cat._id.toString()}>
-                  <Link
-                    href={buildFilterUrl({ category: cat.slug, page: 1 })}
-                    className={`block px-3 py-2 rounded-lg transition ${
-                      selectedCategorySlug === cat.slug
-                        ? "bg-blue-50 text-blue-600 font-semibold"
-                        : "text-gray-600 hover:bg-gray-50"
-                    }`}
-                  >
-                    {cat.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* فیلتر کالاهای موجود */}
-          <div className="border-t border-gray-100 pt-4">
-            <Link
-              href={buildFilterUrl({ available: !onlyAvailable, page: 1 })}
-              className="flex items-center justify-between text-sm text-gray-700"
-            >
-              <span>فقط کالاهای موجود</span>
-              <span
-                className={`w-10 h-5 rounded-full p-0.5 transition flex items-center ${
-                  onlyAvailable ? "bg-blue-600 justify-end" : "bg-gray-300 justify-start"
-                }`}
-              >
-                <span className="w-4 h-4 rounded-full bg-white shadow" />
-              </span>
-            </Link>
-          </div>
-
-          {/* دکمه پاک کردن همه فیلترها در صورت فعال بودن */}
-          {(selectedCategorySlug || searchQuery || onlyAvailable) && (
-            <div className="border-t border-gray-100 pt-4">
+        {/* ستون فیلترهای کناری */}
+        <aside className="lg:col-span-3 space-y-5 bg-white dark:bg-slate-900 p-5 rounded-3xl border border-gray-100 dark:border-slate-800 shadow-xs transition-colors">
+          <div className="flex items-center justify-between border-b border-gray-100 dark:border-slate-800 pb-3">
+            <h2 className="font-extrabold text-sm text-gray-800 dark:text-white">
+              فیلترهای پیشرفته
+            </h2>
+            {hasActiveFilters && (
               <Link
                 href="/products"
-                className="block w-full text-center py-2 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-medium text-gray-700 transition"
+                className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
               >
-                حذف همه فیلترها
+                حذف همه
               </Link>
-            </div>
-          )}
-        </aside>
+            )}
+          </div>
 
-        {/* ستون چپ (۹ ستون): نوار مرتب‌سازی + شبکه محصولات + صفحه‌بندی */}
-        <div className="lg:col-span-9 space-y-5">
-          {/* نوار مرتب‌سازی پیشرفته */}
-          <div className="bg-white px-5 py-3.5 rounded-2xl border border-gray-100 shadow-sm flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-bold text-gray-700 me-1">مرتب‌سازی:</span>
-              {SORT_OPTIONS.map((option) => {
-                const isActive = currentSort === option.key;
+          {/* فیلتر دسته‌بندی‌ها */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold text-gray-500 dark:text-slate-400">
+              دسته‌بندی محصولات
+            </h3>
+            <div className="flex flex-col gap-1">
+              <Link
+                href={buildFilterUrl({ category: "" })}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition ${
+                  !categoryParam
+                    ? "bg-blue-600 text-white"
+                    : "text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                همه دسته‌بندی‌ها
+              </Link>
+
+              {categories.map((cat) => {
+                const isSelected =
+                  categoryParam === cat.slug || categoryParam === cat._id;
+
                 return (
                   <Link
-                    key={option.key}
-                    href={buildFilterUrl({ sort: option.key, page: 1 })}
-                    className={`px-3 py-1.5 rounded-xl font-medium transition ${
-                      isActive
-                        ? "bg-blue-600 text-white shadow-xs"
-                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                    key={cat._id}
+                    href={buildFilterUrl({ category: cat.slug || cat._id })}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold transition flex items-center justify-between ${
+                      isSelected
+                        ? "bg-blue-600 text-white"
+                        : "text-gray-700 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800"
                     }`}
                   >
-                    {option.label}
+                    <span>{cat.name}</span>
+                    <span className="text-[11px] opacity-75">←</span>
                   </Link>
                 );
               })}
             </div>
+          </div>
 
-            {totalPages > 1 && (
-              <span className="text-xs text-gray-400">
-                صفحه {currentPage.toLocaleString("fa-IR")} از{" "}
-                {totalPages.toLocaleString("fa-IR")}
+          {/* فرم فیلتر موجودی، تخفیف و محدوده قیمت */}
+          <form
+            method="GET"
+            action="/products"
+            className="space-y-4 pt-3 border-t border-gray-100 dark:border-slate-800"
+          >
+            {searchParam && (
+              <input type="hidden" name="search" value={searchParam} />
+            )}
+            {categoryParam && (
+              <input type="hidden" name="category" value={categoryParam} />
+            )}
+            {sortParam && sortParam !== "newest" && (
+              <input type="hidden" name="sort" value={sortParam} />
+            )}
+
+            <div className="space-y-2.5 text-xs">
+              <label className="flex items-center gap-2.5 text-gray-700 dark:text-slate-200 font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="available"
+                  value="true"
+                  defaultChecked={availableOnly}
+                  className="w-4 h-4 rounded text-blue-600 border-gray-300 dark:border-slate-600"
+                />
+                <span>فقط کالاهای موجود در انبار</span>
+              </label>
+
+              <label className="flex items-center gap-2.5 text-gray-700 dark:text-slate-200 font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  name="discount"
+                  value="true"
+                  defaultChecked={discountOnly}
+                  className="w-4 h-4 rounded text-blue-600 border-gray-300 dark:border-slate-600"
+                />
+                <span>فقط کالاهای تخفیف‌دار</span>
+              </label>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-slate-800">
+              <span className="block text-xs font-bold text-gray-500 dark:text-slate-400">
+                محدوده قیمت (تومان)
               </span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  name="minPrice"
+                  min="0"
+                  dir="ltr"
+                  defaultValue={minPriceParam}
+                  placeholder="از قیمت..."
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-white text-xs text-left font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <input
+                  type="number"
+                  name="maxPrice"
+                  min="0"
+                  dir="ltr"
+                  defaultValue={maxPriceParam}
+                  placeholder="تا قیمت..."
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-gray-800 dark:text-white text-xs text-left font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition cursor-pointer"
+            >
+              اعمال فیلترها
+            </button>
+          </form>
+        </aside>
+
+        {/* ستون اصلی: نوار مرتب‌سازی و شبکه محصولات */}
+        <div className="lg:col-span-9 space-y-5">
+          {/* نوار مرتب‌سازی */}
+          <div className="bg-white dark:bg-slate-900 px-5 py-3.5 rounded-2xl border border-gray-100 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs transition-colors">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-gray-400 dark:text-slate-400 font-medium ml-1">
+                مرتب‌سازی بر اساس:
+              </span>
+              {[
+                { key: "newest", label: "جدیدترین‌ها" },
+                { key: "cheapest", label: "ارزان‌ترین" },
+                { key: "expensive", label: "گران‌ترین" },
+                { key: "discount", label: "پیشنهادهای تخفیف‌دار" },
+              ].map((tab) => (
+                <Link
+                  key={tab.key}
+                  href={buildFilterUrl({
+                    sort: tab.key === "newest" ? "" : tab.key,
+                  })}
+                  className={`px-3 py-1.5 rounded-xl font-bold transition ${
+                    sortParam === tab.key
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              ))}
+            </div>
+
+            {searchParam && (
+              <Link
+                href={buildFilterUrl({ search: "" })}
+                className="px-3 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold"
+              >
+                جستجو: {searchParam} ✕
+              </Link>
             )}
           </div>
 
           {/* شبکه نمایش محصولات */}
           {populatedProducts.length === 0 ? (
-            <div className="bg-white p-12 rounded-2xl border border-gray-100 text-center space-y-3">
-              <p className="text-gray-500 text-sm">
-                محصولی مطابق با فیلترهای انتخابی شما یافت نشد.
+            <div className="bg-white dark:bg-slate-900 p-12 rounded-3xl border border-gray-100 dark:border-slate-800 text-center space-y-3 transition-colors">
+              <h2 className="text-base font-extrabold text-gray-800 dark:text-white">
+                محصولی با این مشخصات یافت نشد
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-slate-400">
+                می‌توانید فیلترهای انتخاب‌شده را تغییر دهید یا همه کالاهای فروشگاه را مشاهده کنید.
               </p>
-              <Link
-                href="/products"
-                className="inline-block text-xs text-blue-600 hover:underline font-medium"
-              >
-                پاک کردن فیلترها و نمایش همه کالاها
-              </Link>
+              <div className="pt-2">
+                <Link
+                  href="/products"
+                  className="inline-block px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+                >
+                  نمایش همه محصولات ←
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
               {populatedProducts.map((product) => (
-                <ProductCard
-                  key={product._id.toString()}
-                  product={{
-                    ...product,
-                    _id: product._id.toString(),
-                    category: product.category
-                      ? {
-                          _id: product.category._id.toString(),
-                          name: product.category.name,
-                          slug: product.category.slug,
-                        }
-                      : null,
-                  }}
-                />
+                <ProductCard key={product._id} product={product} />
               ))}
             </div>
-          )}
-
-          {/* کنترل‌های صفحه‌بندی (Pagination) */}
-          {totalPages > 1 && (
-            <nav
-              aria-label="صفحه‌بندی محصولات"
-              className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex flex-wrap items-center justify-center gap-2 text-xs font-medium"
-            >
-              {/* دکمه صفحه قبل */}
-              {currentPage > 1 ? (
-                <Link
-                  href={buildFilterUrl({ page: currentPage - 1 })}
-                  className="px-3.5 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 transition"
-                >
-                  → صفحه قبل
-                </Link>
-              ) : (
-                <span className="px-3.5 py-2 rounded-xl border border-gray-100 text-gray-300 cursor-not-allowed">
-                  → صفحه قبل
-                </span>
-              )}
-
-              {/* شماره صفحات */}
-              <div className="flex items-center gap-1.5">
-                {visiblePages.map((pageItem, index) =>
-                  pageItem === "..." ? (
-                    <span
-                      key={`ellipsis-${index}`}
-                      className="px-2 py-1.5 text-gray-400"
-                    >
-                      ...
-                    </span>
-                  ) : (
-                    <Link
-                      key={pageItem}
-                      href={buildFilterUrl({ page: pageItem })}
-                      className={`min-w-9 h-9 px-2.5 rounded-xl flex items-center justify-center transition ${
-                        currentPage === pageItem
-                          ? "bg-blue-600 text-white font-bold shadow-xs"
-                          : "border border-gray-200 text-gray-700 hover:bg-gray-50"
-                      }`}
-                    >
-                      {pageItem.toLocaleString("fa-IR")}
-                    </Link>
-                  )
-                )}
-              </div>
-
-              {/* دکمه صفحه بعد */}
-              {currentPage < totalPages ? (
-                <Link
-                  href={buildFilterUrl({ page: currentPage + 1 })}
-                  className="px-3.5 py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 transition"
-                >
-                  صفحه بعد ←
-                </Link>
-              ) : (
-                <span className="px-3.5 py-2 rounded-xl border border-gray-100 text-gray-300 cursor-not-allowed">
-                  صفحه بعد ←
-                </span>
-              )}
-            </nav>
           )}
         </div>
       </div>
