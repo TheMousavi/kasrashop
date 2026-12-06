@@ -117,6 +117,21 @@ export default async function StoreHomePage() {
   const heroButtonLink = setting?.heroButtonLink || "/products";
   const heroImage = setting?.heroImage || setting?.bannerImage || "";
 
+  const announcementSlides = Array.isArray(setting?.announcements)
+    ? setting.announcements
+        .filter((item) => item.isActive !== false)
+        .map((item) => ({
+          _id: item._id.toString(),
+          badge: item.badge || "",
+          date: item.date || "",
+          title: item.title,
+          description: item.description || "",
+          buttonText: item.buttonText || "مشاهده",
+          buttonLink: item.buttonLink || "/products",
+          theme: item.theme || "blue",
+        }))
+    : undefined;
+
   const discountedProducts = discountedProductsRaw.map(serializeProduct);
   const featuredProducts = featuredProductsRaw.map(serializeProduct);
   const bestsellingProducts = bestsellingProductsRaw.map(serializeProduct);
@@ -126,7 +141,7 @@ export default async function StoreHomePage() {
     <div dir="rtl" className="w-full space-y-12 pb-10 text-start">
       {/* ۱. اسلایدر اطلاعیه‌ها و اخبار مهم سایت */}
       <ScrollReveal direction="down">
-        <AnnouncementSlider />
+        <AnnouncementSlider slides={announcementSlides} />
       </ScrollReveal>
 
       {/* ۲. بخش Hero (بنر اصلی مدرن، جستجوی سریع و آمار فروشگاه) */}
@@ -196,7 +211,7 @@ export default async function StoreHomePage() {
                 {discountedProducts.length > 0 && (
                   <a
                     href="#special-offers"
-                    className="px-5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-300 font-bold text-xs sm:text-sm transition"
+                    className="px-5 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-600 dark:text-blue-300 font-bold text-xs sm:text-sm transition"
                   >
                     مشاهده تخفیف‌های ویژه ↓
                   </a>
@@ -239,25 +254,29 @@ export default async function StoreHomePage() {
             {
               title: "ارسال سریع سراسری",
               desc: "تحویل اکسپرس به تمام شهرها",
-              color: "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400",
+              color:
+                "bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400",
               icon: "M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 00-10.026 0 1.106 1.106 0 00-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12",
             },
             {
               title: "ضمانت اصالت کالا",
               desc: "تضمین کیفیت و سلامت فیزیکی",
-              color: "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400",
+              color:
+                "bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400",
               icon: "M9 12.75L11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 01-1.043 3.296 3.745 3.745 0 01-3.296 1.043A3.745 3.745 0 0112 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 01-3.296-1.043 3.745 3.745 0 01-1.043-3.296A3.745 3.745 0 013 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 011.043-3.296 3.746 3.746 0 013.296-1.043A3.746 3.746 0 0112 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 013.296 1.043 3.746 3.746 0 011.043 3.296A3.745 3.745 0 0121 12z",
             },
             {
               title: "قیمت‌گذاری شفاف",
               desc: "تخفیف‌های دوره‌ای و کد هدیه",
-              color: "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400",
+              color:
+                "bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400",
               icon: "M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z",
             },
             {
               title: "پشتیبانی و مشاوره",
               desc: "پاسخ‌گویی سریع پیش و پس از خرید",
-              color: "bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400",
+              color:
+                "bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400",
               icon: "M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 01-.825-.242m9.345-8.334a2.126 2.126 0 00-.476-.095 48.64 48.64 0 00-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0011.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155",
             },
           ].map((item, idx) => (
@@ -268,8 +287,18 @@ export default async function StoreHomePage() {
               <div
                 className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${item.color}`}
               >
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
+                <svg
+                  className="w-6 h-6"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d={item.icon}
+                  />
                 </svg>
               </div>
               <div>
@@ -336,23 +365,25 @@ export default async function StoreHomePage() {
         </ScrollReveal>
       )}
 
-      {/* ۵. پیشنهادهای شگفت‌انگیز */}
+      {/* ۵. پیشنهادهای شگفت‌انگیز (هم‌رنگ تم اصلی سایت + اسکرول افقی در موبایل) */}
       {discountedProducts.length > 0 && (
         <ScrollReveal>
           <section
             id="special-offers"
-            className="rounded-3xl bg-gradient-to-l from-rose-600 via-red-600 to-orange-500 p-6 md:p-8 shadow-md space-y-6"
+            className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-blue-600 via-blue-700 to-indigo-900 dark:from-blue-950 dark:via-indigo-950 dark:to-slate-900 border border-blue-500/25 p-5 sm:p-6 md:p-8 shadow-md space-y-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4 text-white">
+            <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-blue-400/15 blur-3xl" />
+
+            <div className="relative flex flex-wrap items-center justify-between gap-4 text-white">
               <div className="flex items-center gap-3">
-                <span className="px-3 py-1 rounded-xl bg-white/20 text-xs font-extrabold">
+                <span className="px-3 py-1 rounded-xl bg-white/15 border border-white/15 text-xs font-extrabold">
                   ٪ فروش ویژه
                 </span>
                 <div>
                   <h2 className="text-lg md:text-xl font-extrabold">
                     پیشنهادهای شگفت‌انگیز امروز
                   </h2>
-                  <p className="text-xs text-rose-100 mt-0.5">
+                  <p className="text-xs text-blue-100 mt-0.5">
                     کالاهای منتخب با تخفیف ویژه و موجودی محدود
                   </p>
                 </div>
@@ -360,15 +391,21 @@ export default async function StoreHomePage() {
 
               <Link
                 href="/products?available=true"
-                className="px-4 py-2 rounded-xl bg-white text-rose-600 hover:bg-rose-50 text-xs font-bold transition"
+                className="px-4 py-2 rounded-xl bg-white text-blue-700 hover:bg-blue-50 text-xs font-bold transition shrink-0"
               >
                 مشاهده همه کالاهای موجود ←
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {/* اسکرول افقی در موبایل و گرید در تبلت و دسکتاپ */}
+            <div className="relative flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 sm:pb-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {discountedProducts.map((product) => (
-                <ProductCard key={product._id} product={product} />
+                <div
+                  key={product._id}
+                  className="min-w-[230px] max-w-[260px] sm:max-w-none sm:min-w-0 snap-start shrink-0 sm:shrink"
+                >
+                  <ProductCard product={product} />
+                </div>
               ))}
             </div>
           </section>
@@ -486,7 +523,7 @@ export default async function StoreHomePage() {
         </ScrollReveal>
       )}
 
-      {/* ۹. جدیدترین محصولات فروشگاه */}
+      {/* ۹. جدیدترین محصولات فروشگاه (اسکرول افقی در موبایل) */}
       <ScrollReveal>
         <section className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -519,9 +556,14 @@ export default async function StoreHomePage() {
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="flex sm:grid sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 overflow-x-auto sm:overflow-visible snap-x snap-mandatory pb-1 sm:pb-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {newestProducts.map((product) => (
-                <ProductCard key={product._id} product={product} />
+                <div
+                  key={product._id}
+                  className="min-w-[230px] max-w-[260px] sm:max-w-none sm:min-w-0 snap-start shrink-0 sm:shrink"
+                >
+                  <ProductCard product={product} />
+                </div>
               ))}
             </div>
           )}

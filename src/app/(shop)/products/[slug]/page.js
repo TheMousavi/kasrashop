@@ -7,7 +7,7 @@ import { useSession } from "next-auth/react";
 import { useWishlist } from "@/context/WishlistContext";
 import AddToCartButton from "@/components/AddToCartButton";
 import TrackProductView from "@/components/TrackProductView";
-
+import StockNotifyButton from "@/components/StockNotifyButton";
 async function parseSafeJson(res) {
   const text = await res.text();
   if (!text) return {};
@@ -278,7 +278,7 @@ export default function ProductDetailsPage() {
 
           {/* دکمه خرید (محدودشده برای مهمان‌ها) */}
           <AddToCartButton product={product} />
-
+          {Number(product.stock || 0) <= 0 && <StockNotifyButton productId={productId} />}
           {/* توضیحات محصول */}
           {product.description && (
             <div className="pt-4 border-t border-gray-100 dark:border-slate-800 space-y-2">

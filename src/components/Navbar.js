@@ -82,7 +82,8 @@ export default function Navbar() {
   const notifMenuRef = useRef(null);
   const searchInputRef = useRef(null);
 
-  // دریافت تنظیمات، دسته‌بندی‌ها، اطلاعیه‌ها و تخفیف‌های فعال
+  // دریافت تنظیمات، دسته‌بندی‌ها، اطلاعیه‌ها، اعلان موجودی و تخفیف‌های فعال
+// ۱. دریافت تنظیمات، دسته‌بندی‌ها، اطلاعیه‌ها و تخفیف‌های فعال (فقط یک‌بار)
   useEffect(() => {
     Promise.all([
       fetch("/api/settings").then(parseSafeJson).catch(() => ({})),
@@ -164,10 +165,47 @@ export default function Navbar() {
         });
 
       if (dynamicItems.length > 0) {
-        setNotifications(dynamicItems);
+        setNotifications((prev) => {
+          const restockItems = prev.filter((item) =>
+            String(item.id).startsWith("restock-")
+          );
+          return [...restockItems, ...dynamicItems];
+        });
       }
     });
   }, []);
+
+  // ۲. دریافت اعلان‌های «موجود شد!» پس از احراز هویت کاربر
+  useEffect(() => {
+    if (status !== "authenticated") return;
+
+    fetch("/api/products/stock-alert", { cache: "no-store" })
+      .then(parseSafeJson)
+      .then((stockAlertData) => {
+        const restocked = Array.isArray(stockAlertData?.restockedAlerts)
+          ? stockAlertData.restockedAlerts
+          : [];
+        if (restocked.length === 0) return;
+
+        const restockNotifications = restocked.map((item) => ({
+          id: `restock-${item.alertId}`,
+          type: "DISCOUNT",
+          badge: "موجود شد! 🔔",
+          title: `کالای «${item.title}» دوباره موجود شد!`,
+          description: "این کالا طبق درخواست شما مجدداً در انبار فروشگاه شارژ شد.",
+          link: `/products/${item.slug}`,
+          date: "هم‌اکنون",
+        }));
+
+        setNotifications((prev) => {
+          const otherItems = prev.filter(
+            (item) => !String(item.id).startsWith("restock-")
+          );
+          return [...restockNotifications, ...otherItems];
+        });
+      })
+      .catch(() => {});
+  }, [status]);
 
   // بستن منوها هنگام تغییر مسیر
   useEffect(() => {
@@ -327,7 +365,7 @@ export default function Navbar() {
                   }`}
                 >
                   <svg
-                    className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0"
+                    className="w-4 h-4 shrink-0"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -760,6 +798,12 @@ export default function Navbar() {
                           پیشخوان حساب کاربری
                         </Link>
                         <Link
+                          href="/dashboard/wallet"
+                          className="block px-4 py-2 font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
+                        >
+                          کیف پول و تسویه وجه
+                        </Link>
+                        <Link
                           href="/dashboard/orders"
                           className="block px-4 py-2 font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition"
                         >
@@ -982,6 +1026,12 @@ export default function Navbar() {
                     className="px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-900 transition"
                   >
                     پیشخوان حساب کاربری
+                  </Link>
+                  <Link
+                    href="/dashboard/wallet"
+                    className="px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-slate-900 transition"
+                  >
+                    کیف پول و تسویه وجه
                   </Link>
                   <Link
                     href="/cart"

@@ -6,6 +6,8 @@ import { WishlistProvider } from "@/context/WishlistContext";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { connectToDatabase } from "@/lib/mongodb";
 import Setting from "@/models/Setting";
+import OnlineSupportWidget from "@/components/OnlineSupportWidget";
+import IdleLogoutGuard from "@/components/IdleLogoutGuard";
 
 const vazirmatn = localFont({
   src: "../fonts/Vazirmatn.woff2",
@@ -49,7 +51,11 @@ export default function RootLayout({ children }) {
         <ThemeProvider>
           <AuthProvider>
             <WishlistProvider>
-              <CartProvider>{children}</CartProvider>
+              <CartProvider>
+                {children}
+                <IdleLogoutGuard timeoutMinutes={30} />
+                <OnlineSupportWidget />
+              </CartProvider>
             </WishlistProvider>
           </AuthProvider>
         </ThemeProvider>

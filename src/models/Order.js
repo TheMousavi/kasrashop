@@ -1,18 +1,5 @@
 import mongoose from "mongoose";
 
-const orderItemSchema = new mongoose.Schema({
-  product: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: "Product",
-    required: true,
-  },
-  title: { type: String, required: true },
-  price: { type: Number, required: true }, // قیمت در زمان ثبت سفارش
-  quantity: { type: Number, required: true, min: 1 },
-  // اگر محصول ویژگی داینامیک داشت (مثل رنگ قرمز) اینجا ذخیره می‌شود
-  selectedAttributes: mongoose.Schema.Types.Mixed, 
-});
-
 const orderSchema = new mongoose.Schema(
   {
     user: {
@@ -20,28 +7,56 @@ const orderSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
-    items: [orderItemSchema],
+    orderNumber: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+    items: [
+      {
+        product: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Product",
+          required: true,
+        },
+        title: { type: String, required: true },
+        price: { type: Number, required: true },
+        discountPrice: { type: Number, default: 0 },
+        quantity: { type: Number, required: true, min: 1 },
+        image: { type: String, default: "" },
+      },
+    ],
+    shippingAddress: {
+      fullName: { type: String, required: true },
+      phone: { type: String, required: true },
+      city: { type: String, required: true },
+      postalCode: { type: String, default: "" },
+      fullAddress: { type: String, required: true },
+    },
     totalAmount: {
       type: Number,
       required: true,
     },
-    shippingAddress: {
-      city: String,
-      postalCode: String,
-      fullAddress: String,
+    discountAmount: {
+      type: Number,
+      default: 0,
     },
-    paymentStatus: {
+    couponCode: {
       type: String,
-      enum: ["PENDING", "PAID", "FAILED"],
-      default: "PENDING", // در انتظار پرداخت
+      default: "",
     },
-    shippingStatus: {
+    couponDiscount: {
+      type: Number,
+      default: 0,
+    },
+    finalAmount: {
+      type: Number,
+      required: true,
+    },
+    status: {
       type: String,
-      enum: ["PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"],
-      default: "PROCESSING", // در حال پردازش
-    },
-    trackingCode: {
-      type: String, // کد رهگیری پستی
+      enum: ["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"],
+      default: "PENDING",
     },
   },
   { timestamps: true }

@@ -5,6 +5,14 @@ import { connectToDatabase } from "@/lib/mongodb";
 import User from "@/models/User";
 
 export const authOptions = {
+  session: {
+    strategy: "jwt",
+    maxAge: 2 * 60 * 60, // انقضای نشست پس از ۲ ساعت (به ثانیه)
+    updateAge: 15 * 60,  // تمدید خودکار نشست در صورت فعالیت هر ۱۵ دقیقه
+  },
+  jwt: {
+    maxAge: 2 * 60 * 60, // هم‌تراز با زمان انقضای session
+  },
   providers: [
     CredentialsProvider({
       name: "Credentials",

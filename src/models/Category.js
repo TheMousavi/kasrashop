@@ -6,30 +6,38 @@ const categorySchema = new mongoose.Schema(
       type: String,
       required: [true, "نام دسته‌بندی الزامی است"],
       trim: true,
-      unique: true, // نام هر دسته باید یکتا باشد
     },
-    // برای آدرس‌دهی در URL (مثلا kasrashop.com/category/board-games)
     slug: {
       type: String,
-      required: true,
+      required: [true, "نامک (Slug) دسته‌بندی الزامی است"],
       unique: true,
       lowercase: true,
+      trim: true,
     },
-    image: {
-      type: String, // آدرس عکس یا آیکون دسته‌بندی
-    },
-    // کلید طلایی برای ساختار درختی: ارجاع به خود مدل Category
-    parentCategory: {
+    parent: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
-      default: null, // اگر null باشد، یعنی این یک دسته‌بندی اصلی (ریشه) است
+      default: null,
+    },
+    description: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    image: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
     },
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-const Category = mongoose.models.Category || mongoose.model("Category", categorySchema);
+const Category =
+  mongoose.models.Category || mongoose.model("Category", categorySchema);
 
 export default Category;
